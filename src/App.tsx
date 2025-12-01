@@ -1,53 +1,71 @@
-import { useState } from 'react';
+// src/App.tsx - Updated with Onboarding Flow
+
+import { useState, useEffect } from 'react';
 import { BusinessGrid } from './components/BusinessGrid';
 import { CategoryFilter } from './components/CategoryFilter';
 import { EventsCarousel } from './components/EventsCarousel';
 import { LocationHeader } from './components/LocationHeader';
-import { LoginPage } from './components/LoginPage';
 import { AccountPage } from './components/AccountPage';
 import { BusinessDetailPage } from './components/BusinessDetailPage';
 import { SearchOverlay } from './components/SearchOverlay';
+import { OnboardingFlow } from './components/OnboardingFlow';
 import { Button } from './components/ui/button';
 import { User, Search, Store } from 'lucide-react';
 import { businesses } from './data/businesses';
 import { Business } from './data/businesses';
 import { Event } from './data/events';
+import { UserSetup } from './types/userSetup';
 
 export default function App() {
   const [selectedCategory, setSelectedCategory] = useState<string>('all');
   const [searchQuery, setSearchQuery] = useState('');
-  const [currentView, setCurrentView] = useState<'home' | 'login' | 'account' | 'businessDetail'>('login'); // Start with login page
-  const [isLoggedIn, setIsLoggedIn] = useState(false);
+  const [currentView, setCurrentView] = useState<'home' | 'account' | 'businessDetail'>('home');
   const [selectedBusiness, setSelectedBusiness] = useState<Business | null>(null);
   const [isSearchOpen, setIsSearchOpen] = useState(false);
+  const [userSetup, setUserSetup] = useState<UserSetup | null>(null);
+  const [isOnboarding, setIsOnboarding] = useState(true);
 
+  // Check if user has completed onboarding
+  useEffect(() => {
+    const savedSetup = localStorage.getItem('userSetup');
+    if (savedSetup) {
+      try {
+        const parsed = JSON.parse(savedSetup);
+        if (parsed.isOnboarded) {
+          setUserSetup(parsed);
+          setIsOnboarding(false);
+        }
+      } catch (error) {
+        console.error('Error parsing user setup:', error);
+      }
+    }
+  }, []);
+
+  // Handle onboarding completion
+  const handleOnboardingComplete = (data: UserSetup) => {
+    setUserSetup(data);
+    setIsOnboarding(false);
+  };
+
+  // Filter businesses based on user interests and search
   const filteredBusinesses = businesses.filter((business) => {
     const matchesCategory = selectedCategory === 'all' || business.category === selectedCategory;
     const matchesSearch = business.name.toLowerCase().includes(searchQuery.toLowerCase()) ||
                          business.description.toLowerCase().includes(searchQuery.toLowerCase());
-    return matchesCategory && matchesSearch;
+    
+    // If user has interests, prioritize those
+    const matchesInterests = !userSetup?.interests.length || 
+                            userSetup.interests.includes(business.category);
+    
+    return matchesCategory && matchesSearch && matchesInterests;
   });
 
   const handleUserClick = () => {
-    // Handle user account button click
     setCurrentView('account');
   };
 
   const handleSearchClick = () => {
-    // Handle search button click
     setIsSearchOpen(true);
-  };
-
-  const handleLogin = (email: string, password: string) => {
-    // Handle login logic here
-    console.log('Login attempt:', email);
-    setIsLoggedIn(true);
-    setCurrentView('home');
-  };
-
-  const handleSignUpClick = () => {
-    // Navigate to sign up page
-    alert('Sign up page - to be implemented');
   };
 
   const handleBackToHome = () => {
@@ -55,8 +73,9 @@ export default function App() {
   };
 
   const handleLogout = () => {
-    setIsLoggedIn(false);
-    setCurrentView('login');
+    localStorage.removeItem('userSetup');
+    setUserSetup(null);
+    setIsOnboarding(true);
   };
 
   const handleBusinessClick = (business: Business) => {
@@ -65,16 +84,15 @@ export default function App() {
   };
 
   const handleEventClick = (event: Event) => {
-    // Find the business associated with this event
     const business = businesses.find(b => b.name === event.businessName);
     if (business) {
       handleBusinessClick(business);
     }
   };
 
-  // Show login page if not logged in or if currentView is 'login'
-  if (currentView === 'login') {
-    return <LoginPage onLogin={handleLogin} onSignUpClick={handleSignUpClick} />;
+  // Show onboarding if user hasn't completed it
+  if (isOnboarding) {
+    return <OnboardingFlow onComplete={handleOnboardingComplete} />;
   }
 
   // Show account page if currentView is 'account'
@@ -87,6 +105,7 @@ export default function App() {
     return <BusinessDetailPage business={selectedBusiness} onBack={handleBackToHome} />;
   }
 
+  // Main app view
   return (
     <div className="min-h-screen bg-gray-50 pb-4">
       {/* Mobile App Header */}
@@ -97,7 +116,12 @@ export default function App() {
               <div className="bg-primary p-2 rounded-lg">
                 <Store className="w-5 h-5 text-white" />
               </div>
-              <h1 className="text-xl text-gray-900">Community</h1>
+              <div>
+                <h1 className="text-xl text-gray-900">Community</h1>
+                {userSetup?.username && (
+                  <p className="text-xs text-gray-500">Welcome, {userSetup.username}</p>
+                )}
+              </div>
             </div>
             
             {/* Action Buttons */}
@@ -126,8 +150,8 @@ export default function App() {
 
       {/* Location Header */}
       <LocationHeader 
-        mainArea="Electronic City"
-        subArea="Phase 1, Sector 3"
+        mainArea={userSetup?.location.address || "Electronic City"}
+        subArea={userSetup?.location.city || "Phase 1, Sector 3"}
       />
 
       {/* Main Content */}
@@ -147,6 +171,7 @@ export default function App() {
         <div className="pt-2">
           <p className="text-sm text-gray-600">
             {filteredBusinesses.length} {filteredBusinesses.length === 1 ? 'business' : 'businesses'}
+            {userSetup?.interests.length ? ' based on your interests' : ''}
           </p>
         </div>
 
